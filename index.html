@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self' https://api.anthropic.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Kitchen</title>
-  <meta name="app-version" content="kitchen-v2">
+  <meta name="app-version" content="kitchen-v3">
   <meta name="description" content="Photograph and catalogue what's in your fridge, freezer and cupboards, and use it before it expires.">
   <meta name="theme-color" content="#f4f6f3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0f1210" media="(prefers-color-scheme: dark)">
@@ -186,8 +186,12 @@
       <p class="hint">Sharing sends a small <em>.kitchen</em> file (WhatsApp, email, AirDrop…). Your friend saves it, then in their Kitchen app taps <strong>Open a kitchen file</strong> to see your kitchen.</p>
 
       <h3>Backup</h3>
-      <button type="button" class="btn block" id="backup-btn">Save a full backup</button>
+      <div class="stack">
+        <button type="button" class="btn block" id="backup-btn">Save a full backup</button>
+        <button type="button" class="btn block" id="restore-btn">Restore from a backup…</button>
+      </div>
       <p id="backup-status" class="hint"></p>
+      <p class="hint">Restoring replaces everything on this phone with the backup, including its photos and settings. Use it on a new phone, or to give someone a copy they can edit.</p>
 
       <h3>Reading labels with Claude</h3>
       <label class="switch"><input type="checkbox" id="s-auto-read"> Read the label as soon as I take a photo</label>

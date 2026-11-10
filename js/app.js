@@ -7,7 +7,7 @@ import {
 
 // Must equal VERSION in sw.js and the app-version meta tag in index.html;
 // `python build-upload.py --bump` updates all three, and the build refuses if they differ.
-const APP_VERSION = 'kitchen-v2';
+const APP_VERSION = 'kitchen-v3';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 86_400_000;
@@ -679,6 +679,7 @@ $('backup-btn').addEventListener('click', async () => {
 });
 
 $('import-btn').addEventListener('click', () => pick($('import-input')));
+$('restore-btn').addEventListener('click', () => pick($('import-input')));
 $('kitchens-import-btn').addEventListener('click', () => pick($('import-input')));
 
 $('import-input').addEventListener('change', async (e) => {
@@ -691,22 +692,30 @@ $('import-input').addEventListener('change', async (e) => {
     return toast(err instanceof NotAKitchenFile ? err.message : 'That file couldn\'t be read.', 6000);
   }
   const n = data.items.length;
-  if (data.kitchenId === state.settings.kitchenId) {
-    const ok = await choose('This is your own kitchen', `The file has ${n} items. Bring back any that are missing or newer in the file?`, [
-      { label: 'Bring them back', value: true, style: 'primary' }, { label: 'Cancel', value: false },
+  const own = data.kitchenId === state.settings.kitchenId;
+  const when = new Date(data.exportedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  let action;
+  if (data.kind === 'backup') {
+    // A full backup can always restore: it replaces this phone's kitchen, whoever made it.
+    const have = state.items.length;
+    action = await choose(own ? 'Backup of your kitchen' : `Backup of ${data.name || 'a kitchen'}`,
+      `Made ${when}, ${n} item${n === 1 ? '' : 's'}.`
+      + (have ? ` Restoring replaces the ${have} item${have === 1 ? '' : 's'} on this phone with the backup.` : ''), [
+        { label: 'Restore: replace this phone\'s kitchen', value: 'replace', style: 'danger' },
+        own ? { label: 'Only add missing or newer items', value: 'merge' } : { label: 'Just view it', value: 'friend' },
+        { label: 'Cancel', value: null },
+      ]);
+  } else if (own) {
+    action = await choose('This is your own kitchen', `The file has ${n} items. Bring back any that are missing or newer in the file?`, [
+      { label: 'Bring them back', value: 'merge', style: 'primary' }, { label: 'Cancel', value: null },
     ]);
-    if (!ok) return;
+  } else {
+    action = 'friend'; // a shared kitchen is view-only
+  }
+  if (action === 'merge') {
     const { added, updated } = await mergeIntoMine(data);
     await afterImport('mine');
     return toast(`${added} added, ${updated} updated.`);
-  }
-  let action = 'friend';
-  if (data.kind === 'backup') {
-    action = await choose(`Backup of ${data.name || 'a kitchen'}`, `${n} items. Is this your kitchen (for example, moving to a new phone), or someone else's to look at?`, [
-      { label: 'It\'s mine: replace this phone\'s kitchen', value: 'replace', style: 'danger' },
-      { label: 'Just view it', value: 'friend', style: 'primary' },
-      { label: 'Cancel', value: null },
-    ]);
   }
   if (action === 'replace') {
     await replaceMine(data);

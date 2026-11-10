@@ -51,8 +51,14 @@ Without a key, everything else works and you type the details in.
 
 Everything is stored on the phone. **Deleting the app from the Home Screen deletes its data**,
 so now and then use *Settings → Save a full backup* (to Files / iCloud Drive / Google Drive).
-To move to a new phone, install the app there and *Open a kitchen file* with the backup, then
-choose *It's mine*.
+To restore, tap *Settings → Restore from a backup…*, pick the file and choose *Restore: replace
+this phone's kitchen*. Everything on that phone (items, photos, lists, kitchen name) is
+replaced by the backup. Use this on a new phone, after deleting the app, or to give someone
+a full copy they can edit. For your own backup there's also *Only add missing or newer items*,
+which keeps what's on the phone and only adds back what's missing.
+
+Shared files (*Share my kitchen*) are different: they're for looking only, can't be edited,
+and can't replace anyone's kitchen.
 
 ## Putting it online (one-time)
 
