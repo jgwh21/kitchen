@@ -8,7 +8,7 @@ import {
 
 // Must equal VERSION in sw.js and the app-version meta tag in index.html;
 // `python build-upload.py --bump` updates all three, and the build refuses if they differ.
-const APP_VERSION = 'kitchen-v4';
+const APP_VERSION = 'kitchen-v5';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 86_400_000;
@@ -159,6 +159,7 @@ async function loadSettings() {
     locations: DEFAULT_LOCATIONS,
     types: DEFAULT_TYPES,
     autoRead: true,
+    webSearch: true,
     model: DEFAULT_MODEL,
     soonDays: 3,
     lastLocation: '',
@@ -751,6 +752,7 @@ async function renderSettings() {
   $('s-name').value = s.kitchenName;
   $('s-name').placeholder = s.owner ? `${s.owner}'s Kitchen Inventory` : 'e.g. JG\'s Kitchen Inventory';
   $('s-auto-read').checked = s.autoRead;
+  $('s-web-search').checked = s.webSearch;
   $('s-api-key').value = state.apiKey;
   $('s-model').innerHTML = Object.entries(MODELS).map(([id, label]) => `<option value="${id}"${id === s.model ? ' selected' : ''}>${esc(label)}</option>`).join('');
   $('s-locations').value = s.locations.join('\n');
@@ -784,6 +786,7 @@ $('settings').addEventListener('change', async (e) => {
     case 's-owner': s.owner = e.target.value.trim(); $('s-name').placeholder = s.owner ? `${s.owner}'s Kitchen Inventory` : ''; break;
     case 's-name': s.kitchenName = e.target.value.trim(); break;
     case 's-auto-read': s.autoRead = e.target.checked; break;
+    case 's-web-search': s.webSearch = e.target.checked; break;
     case 's-model': s.model = e.target.value; break;
     case 's-locations': s.locations = lines(e.target.value).length ? lines(e.target.value) : DEFAULT_LOCATIONS; break;
     case 's-types': s.types = lines(e.target.value).length ? lines(e.target.value) : DEFAULT_TYPES; break;
@@ -896,7 +899,7 @@ async function start() {
   initChat(() => {
     const k = viewed();
     return {
-      apiKey: state.apiKey, model: state.settings.model, title: k.name, items: k.items, mine: k.mine,
+      apiKey: state.apiKey, model: state.settings.model, webSearch: state.settings.webSearch, title: k.name, items: k.items, mine: k.mine,
       kitchenKey: state.view, daysUntil,
     };
   });

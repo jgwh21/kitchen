@@ -15,7 +15,13 @@ export const DEFAULT_MODEL = 'claude-haiku-5-5';
 // Server-side fallback (retry on another model if a request is declined) isn't offered on Haiku.
 const FALLBACK_MODELS = new Set(['claude-sonnet-5-5']);
 
-export class AiError extends Error {}
+export class AiError extends Error {
+  constructor(message, status = 0, apiMessage = '') {
+    super(message);
+    this.status = status;
+    this.apiMessage = apiMessage;
+  }
+}
 
 function schema(types) {
   return {
@@ -76,7 +82,10 @@ async function post(body, apiKey, model, offlineMessage, signal) {
     if (err.name === 'AbortError') throw err;
     throw new AiError(offlineMessage);
   }
-  if (!res.ok) throw new AiError(explainHttp(res.status, await res.json().catch(() => null)));
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new AiError(explainHttp(res.status, data), res.status, data?.error?.message || '');
+  }
   return res;
 }
 
@@ -118,29 +127,54 @@ export async function readLabel(imageBase64, { apiKey, model, types }) {
   return out;
 }
 
+
+// Web search runs on Anthropic's side. The newer tool version (which filters results before
+// Claude reads them) is offered on Sonnet; Haiku uses the standard version.
+const SEARCH_TOOL = {
+  'claude-sonnet-5-5': 'web_search_20260209',
+  'claude-haiku-5-5': 'web_search_20250305',
+};
+
 /**
  * One turn of a conversation, streamed so the answer appears as it's written.
- * @param {{ apiKey: string, model: string, system: string, messages: object[],
- *           onText: (soFar: string) => void, signal?: AbortSignal }} opts
- * @returns {Promise<string>} the full answer
+ * @param {{ apiKey: string, model: string, system: string, messages: object[], webSearch?: boolean,
+ *           onText: (soFar: string) => void, onStatus?: (text: string) => void, signal?: AbortSignal }} opts
+ * @returns {Promise<{ text: string, sources: { url: string, title: string }[], searched: boolean }>}
  */
-export async function chat({ apiKey, model, system, messages, onText, signal }) {
+export async function chat({ apiKey, model, system, messages, webSearch = false, onText, onStatus = () => {}, signal }) {
   if (!apiKey) throw new AiError('Add your Claude API key in Settings to chat about your kitchen.');
   const body = {
     model,
-    max_tokens: 8000,
+    max_tokens: 16000,
     stream: true,
     cache_control: { type: 'ephemeral' }, // the inventory is resent each turn; cache it
     system,
     messages,
   };
-  const res = await post(body, apiKey, model, 'No connection to Claude. Try again when you\'re online.', signal);
+  const searchTool = webSearch && SEARCH_TOOL[model];
+  if (searchTool) {
+    body.tools = [{ type: searchTool, name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'GB' } }];
+  }
+
+  let res;
+  try {
+    res = await post(body, apiKey, model, 'No connection to Claude. Try again when you\'re online.', signal);
+  } catch (err) {
+    // If web search is switched off for this API account, answer without it rather than fail.
+    if (!searchTool || !(err instanceof AiError) || err.status !== 400 || !/search|tool/i.test(err.apiMessage)) throw err;
+    delete body.tools;
+    res = await post(body, apiKey, model, 'No connection to Claude. Try again when you\'re online.', signal);
+    onStatus('Web search isn\'t available on this API key, so this answer is from Claude\'s own knowledge.');
+  }
 
   // Server-sent events: blank-line separated, each with a "data: {json}" line.
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  const queries = new Map(); // block index -> partial JSON of a search's input
+  const sources = new Map(); // url -> title, for pages Claude actually cited
   let buf = '';
   let text = '';
   let stop = '';
+  let searched = false;
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -153,9 +187,27 @@ export async function chat({ apiKey, model, system, messages, onText, signal }) 
       if (!line) continue;
       let ev;
       try { ev = JSON.parse(line.slice(5)); } catch { continue; }
-      if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
+      const block = ev.content_block;
+      if (ev.type === 'content_block_start' && block?.type === 'server_tool_use') {
+        searched = true;
+        queries.set(ev.index, '');
+        onStatus('Searching the web…');
+      } else if (ev.type === 'content_block_delta' && ev.delta?.type === 'input_json_delta' && queries.has(ev.index)) {
+        queries.set(ev.index, queries.get(ev.index) + ev.delta.partial_json);
+      } else if (ev.type === 'content_block_stop' && queries.has(ev.index)) {
+        try {
+          const q = JSON.parse(queries.get(ev.index) || '{}').query;
+          if (q) onStatus(`Searching the web for “${q}”…`);
+        } catch { /* keep the generic status */ }
+        queries.delete(ev.index);
+      } else if (ev.type === 'content_block_start' && block?.type === 'web_search_tool_result') {
+        onStatus(Array.isArray(block.content) ? 'Reading the results…' : 'The search didn\'t work; answering without it.');
+      } else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
         text += ev.delta.text;
         onText(text);
+      } else if (ev.type === 'content_block_delta' && ev.delta?.type === 'citations_delta') {
+        const c = ev.delta.citation;
+        if (c?.url && !sources.has(c.url)) sources.set(c.url, c.title || c.url);
       } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
         stop = ev.delta.stop_reason;
       } else if (ev.type === 'error') {
@@ -167,6 +219,7 @@ export async function chat({ apiKey, model, system, messages, onText, signal }) 
   }
   if (stop === 'refusal') throw new AiError('Claude declined to answer that. Try asking another way.');
   if (stop === 'max_tokens') text += '\n\n(Answer cut short.)';
-  if (!text) throw new AiError('Claude didn\'t answer. Try again.');
-  return text;
+  if (stop === 'pause_turn') text += '\n\n(Claude stopped searching part-way. Ask again to carry on.)';
+  if (!text.trim()) throw new AiError('Claude didn\'t answer. Try again.');
+  return { text, sources: [...sources].map(([url, title]) => ({ url, title })).slice(0, 6), searched };
 }

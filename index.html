@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self' https://api.anthropic.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Kitchen</title>
-  <meta name="app-version" content="kitchen-v4">
+  <meta name="app-version" content="kitchen-v5">
   <meta name="description" content="Photograph and catalogue what's in your fridge, freezer and cupboards, and use it before it expires.">
   <meta name="theme-color" content="#f4f6f3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0f1210" media="(prefers-color-scheme: dark)">
@@ -201,6 +201,7 @@
 
       <h3>Reading labels with Claude</h3>
       <label class="switch"><input type="checkbox" id="s-auto-read"> Read the label as soon as I take a photo</label>
+      <label class="switch"><input type="checkbox" id="s-web-search"> Let Ask search the web for up-to-date answers</label>
       <label>Claude API key <input id="s-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></label>
       <label>Model <select id="s-model"></select></label>
       <p class="hint">Get a key at console.anthropic.com → API keys, and set a monthly spend limit there. The key is kept on this phone only and is never put in shared or backup files. Each photo is sent to Claude to be read; nothing else is.</p>
@@ -225,19 +226,39 @@
     <div class="sheet-head">
       <button type="button" class="btn ghost" id="chat-close">Close</button>
       <h2 id="chat-title">Ask</h2>
-      <button type="button" class="btn ghost" id="chat-new">New chat</button>
+      <div class="head-icons">
+        <button type="button" class="btn icon ghost" id="chat-history-btn" aria-label="Past chats">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
+        </button>
+        <button type="button" class="btn ghost" id="chat-back-btn" hidden>Back</button>
+        <button type="button" class="btn icon ghost" id="chat-new" aria-label="New chat">
+          <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        </button>
+      </div>
     </div>
     <div class="sheet-body chat-body" id="chat-body">
-      <div id="chat-intro" class="chat-intro">
-        <p id="chat-intro-text"></p>
-        <p id="chat-nokey" class="ai-status error" hidden>Add your Claude API key in Settings to use Ask.</p>
-        <div id="chat-suggestions" class="suggestions"></div>
-        <p class="hint">Your item list (not photos) is sent to Claude with each question.</p>
+      <div id="chat-conversation">
+        <div id="chat-intro" class="chat-intro">
+          <p id="chat-intro-text"></p>
+          <p id="chat-nokey" class="ai-status error" hidden>Add your Claude API key in Settings to use Ask.</p>
+          <div id="chat-suggestions" class="suggestions"></div>
+          <p class="hint" id="chat-web-note"></p>
+        </div>
+        <div id="chat-log" class="chat-log" aria-live="polite"></div>
       </div>
-      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <div id="chat-history" hidden>
+        <button type="button" class="btn primary block" id="chat-history-new">Start a new chat</button>
+        <div id="chat-history-list" class="history-list"></div>
+        <button type="button" class="btn ghost danger-text block" id="chat-delete-all" hidden>Delete all chats</button>
+        <p class="hint">Chats are saved on this phone only. They aren't included in backups or shared files.</p>
+      </div>
     </div>
+    <p id="chat-mic-note" class="mic-note" hidden></p>
     <form id="chat-form" class="chat-form" autocomplete="off">
-      <textarea id="chat-input" rows="1" placeholder="Ask about your kitchen…" enterkeyhint="send" aria-label="Your question"></textarea>
+      <button type="button" class="btn icon mic" id="chat-mic" aria-label="Speak your question" hidden>
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <textarea id="chat-input" rows="1" placeholder="Ask anything…" enterkeyhint="send" aria-label="Your question"></textarea>
       <button type="submit" class="btn primary" id="chat-send">Send</button>
     </form>
   </dialog>

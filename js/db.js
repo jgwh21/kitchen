@@ -6,20 +6,24 @@
 //   photos   id -> Blob   label photo, about 1280 px
 //   thumbs   id -> Blob   small copy for the list
 //   friends  { id, name, owner, exportedAt, items: [...] }   kitchens shared with you (read-only)
+//   chats    { id, kitchenKey, kitchenName, title, created, updated, messages: [...] }   Ask conversations
 
 const DB_NAME = 'kitchen';
 let dbPromise;
 
 function db() {
   dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
+    const req = indexedDB.open(DB_NAME, 2);
+    req.onupgradeneeded = (e) => {
       const d = req.result;
-      d.createObjectStore('meta');
-      d.createObjectStore('items', { keyPath: 'id' });
-      d.createObjectStore('photos');
-      d.createObjectStore('thumbs');
-      d.createObjectStore('friends', { keyPath: 'id' });
+      if (e.oldVersion < 1) {
+        d.createObjectStore('meta');
+        d.createObjectStore('items', { keyPath: 'id' });
+        d.createObjectStore('photos');
+        d.createObjectStore('thumbs');
+        d.createObjectStore('friends', { keyPath: 'id' });
+      }
+      if (e.oldVersion < 2) d.createObjectStore('chats', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

@@ -31,8 +31,23 @@ Tap **Ask** at the top to chat with Claude about the kitchen you're looking at. 
 
 Claude sees the current item list (names, brands, types, locations, amounts left, expiry
 dates, notes; no photos) and answers from it, using things that expire soonest first. Ask
-follow-up questions in the same chat; **New chat** starts over. It uses the same API key
-and model as label reading: a question costs a fraction of a penny with Haiku.
+follow-up questions in the same chat. It uses the same API key and model as label reading:
+a question costs a fraction of a penny with Haiku.
+
+- **Web search.** Claude searches the web when an answer depends on things that change or
+  that it may not know well: vintage ratings and drinking windows, food recalls, a specific
+  recipe, or anything you ask it to look up. Pages it used are listed under the answer as
+  *Sources*. Each search costs about 1p on top of the question (Anthropic charges $10 per
+  1,000 searches; Claude does at most 3 per question). Turn it off in *Settings → Let Ask
+  search the web*. If web search is switched off for your API account (Anthropic Console →
+  Settings), Ask still answers and says it couldn't search.
+- **Saved chats.** Every chat is kept on the phone. The clock button at the top lists past
+  chats: tap one to read it or carry on, tap the bin twice to delete it, or *Delete all
+  chats*. The pencil button starts a new chat. Chats aren't included in backups or shared files.
+- **Voice.** Tap the microphone, speak, and your words appear in the box; check them and tap
+  Send. It uses the phone's own speech recognition. If the microphone button doesn't show or
+  doesn't work (some iPhone Home Screen apps don't allow it), use the microphone key on the
+  keyboard instead, which works everywhere.
 
 Tip for wine: when adding a bottle, keep the vintage in the name (e.g. "Rioja Reserva 2018")
 and region / grape in the notes. Label reading now does this for you.
