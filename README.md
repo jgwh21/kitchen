@@ -37,8 +37,10 @@ a question costs a fraction of a penny with Haiku.
 - **Web search.** Claude searches the web when an answer depends on things that change or
   that it may not know well: vintage ratings and drinking windows, food recalls, a specific
   recipe, or anything you ask it to look up. Pages it used are listed under the answer as
-  *Sources*. Each search costs about 1p on top of the question (Anthropic charges $10 per
-  1,000 searches; Claude does at most 3 per question). Turn it off in *Settings → Let Ask
+  *Sources*. Each search costs about 1p with Haiku or 2–3p with Sonnet on top of the
+  question: Anthropic charges $10 per 1,000 searches, and the results Claude reads are billed
+  as input tokens. Claude does at most 3 searches per question, a starting limit to review
+  against real use (Anthropic Console → Usage). Turn it off in *Settings → Let Ask
   search the web*. If web search is switched off for your API account (Anthropic Console →
   Settings), Ask still answers and says it couldn't search.
 - **Saved chats.** Every chat is kept on the phone. The clock button at the top lists past
