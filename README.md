@@ -21,6 +21,22 @@ Android phone. It's hosted free on GitHub Pages and there's no account or subscr
 - When something's finished, open it and tap **Used it up** or **Threw it away** (with Undo).
   Settings shows the running count, so you can see the waste going down.
 
+## Ask: your kitchen assistant
+
+Tap **Ask** at the top to chat with Claude about the kitchen you're looking at. For example:
+- "What wine do I have, which vintages, and what's drinking well?"
+- "I want to make burger sliders today. What do I have and what am I missing?"
+- "What can I cook tonight with what's in the fridge?"
+- "What's expiring soon, and how can I use it up?"
+
+Claude sees the current item list (names, brands, types, locations, amounts left, expiry
+dates, notes; no photos) and answers from it, using things that expire soonest first. Ask
+follow-up questions in the same chat; **New chat** starts over. It uses the same API key
+and model as label reading: a question costs a fraction of a penny with Haiku.
+
+Tip for wine: when adding a bottle, keep the vintage in the name (e.g. "Rioja Reserva 2018")
+and region / grape in the notes. Label reading now does this for you.
+
 ## Sharing with friends
 
 *Settings → Share my kitchen with a friend* sends a small file (about 10 KB plus a few KB per

@@ -42,6 +42,7 @@ Read the label and fill in the fields. Today is ${today}.
 - Dates on UK and European labels are day first: 03/11 is 3 November. If the year is missing, pick the next date on or after today that fits, unless the label suggests otherwise.
 - If both a use-by and a best-before date are shown, use the use-by date.
 - For "type", pick the closest category from the list.
+- For wine and spirits, put the vintage year in the name (e.g. "Rioja Reserva 2018") and the region, grape and producer in notes.
 - Leave a field empty rather than guess when it isn't on the label.`;
 }
 
@@ -51,7 +52,32 @@ function explainHttp(status, body) {
   if (status === 429) return 'Claude is busy or your usage limit was reached. Try again in a minute.';
   if (status === 400 && /credit|billing|balance/i.test(msg)) return 'Your Claude API account is out of credit. Top it up at console.anthropic.com.';
   if (status >= 500) return 'Claude is unavailable right now. Try again shortly.';
-  return `Claude couldn't read the label (${status}${msg ? `: ${msg}` : ''}).`;
+  return `Claude returned an error (${status}${msg ? `: ${msg}` : ''}).`;
+}
+
+/** Sends a Messages API request; resolves with the response once it's known to be OK. */
+async function post(body, apiKey, model, offlineMessage, signal) {
+  const headers = {
+    'content-type': 'application/json',
+    'x-api-key': apiKey,
+    'anthropic-version': API_VERSION,
+    // Required for calls made from a browser. The key stays on this device; it is only ever
+    // sent to api.anthropic.com.
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+  if (FALLBACK_MODELS.has(model)) {
+    body.fallbacks = 'default';
+    headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
+  }
+  let res;
+  try {
+    res = await fetch(API_URL, { method: 'POST', headers, body: JSON.stringify(body), signal });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new AiError(offlineMessage);
+  }
+  if (!res.ok) throw new AiError(explainHttp(res.status, await res.json().catch(() => null)));
+  return res;
 }
 
 /**
@@ -74,27 +100,9 @@ export async function readLabel(imageBase64, { apiKey, model, types }) {
       ],
     }],
   };
-  const headers = {
-    'content-type': 'application/json',
-    'x-api-key': apiKey,
-    'anthropic-version': API_VERSION,
-    // Required for calls made from a browser. The key stays on this device; it is only ever
-    // sent to api.anthropic.com.
-    'anthropic-dangerous-direct-browser-access': 'true',
-  };
-  if (FALLBACK_MODELS.has(model)) {
-    body.fallbacks = 'default';
-    headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
-  }
-
-  let res;
-  try {
-    res = await fetch(API_URL, { method: 'POST', headers, body: JSON.stringify(body) });
-  } catch {
-    throw new AiError('No connection to Claude. Fill in the details yourself, or try again when online.');
-  }
+  const res = await post(body, apiKey, model, 'No connection to Claude. Fill in the details yourself, or try again when online.');
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new AiError(explainHttp(res.status, data));
+  if (!data) throw new AiError('Claude\'s answer couldn\'t be understood. Try again.');
 
   if (data.stop_reason === 'refusal') throw new AiError('Claude declined to read this photo. Fill in the details yourself.');
   if (data.stop_reason === 'max_tokens') throw new AiError('Claude\'s answer was cut short. Try again.');
@@ -108,4 +116,57 @@ export async function readLabel(imageBase64, { apiKey, model, types }) {
   if (!out.readable) throw new AiError('Claude couldn\'t find a readable label in that photo. Try again closer, or fill it in yourself.');
   if (out.expiry && !/^\d{4}-\d{2}-\d{2}$/.test(out.expiry)) out.expiry = '';
   return out;
+}
+
+/**
+ * One turn of a conversation, streamed so the answer appears as it's written.
+ * @param {{ apiKey: string, model: string, system: string, messages: object[],
+ *           onText: (soFar: string) => void, signal?: AbortSignal }} opts
+ * @returns {Promise<string>} the full answer
+ */
+export async function chat({ apiKey, model, system, messages, onText, signal }) {
+  if (!apiKey) throw new AiError('Add your Claude API key in Settings to chat about your kitchen.');
+  const body = {
+    model,
+    max_tokens: 8000,
+    stream: true,
+    cache_control: { type: 'ephemeral' }, // the inventory is resent each turn; cache it
+    system,
+    messages,
+  };
+  const res = await post(body, apiKey, model, 'No connection to Claude. Try again when you\'re online.', signal);
+
+  // Server-sent events: blank-line separated, each with a "data: {json}" line.
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  let text = '';
+  let stop = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let cut;
+    while ((cut = buf.indexOf('\n\n')) >= 0) {
+      const event = buf.slice(0, cut);
+      buf = buf.slice(cut + 2);
+      const line = event.split('\n').find((l) => l.startsWith('data:'));
+      if (!line) continue;
+      let ev;
+      try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+      if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
+        text += ev.delta.text;
+        onText(text);
+      } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
+        stop = ev.delta.stop_reason;
+      } else if (ev.type === 'error') {
+        throw new AiError(ev.error?.type === 'overloaded_error'
+          ? 'Claude is busy right now. Try again in a moment.'
+          : `Claude stopped with an error${ev.error?.message ? `: ${ev.error.message}` : ''}.`);
+      }
+    }
+  }
+  if (stop === 'refusal') throw new AiError('Claude declined to answer that. Try asking another way.');
+  if (stop === 'max_tokens') text += '\n\n(Answer cut short.)';
+  if (!text) throw new AiError('Claude didn\'t answer. Try again.');
+  return text;
 }

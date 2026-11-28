@@ -1,13 +1,14 @@
 import * as db from './db.js';
 import { preparePhoto, blobToBase64, base64ToBlob } from './images.js';
 import { readLabel, AiError, MODELS, DEFAULT_MODEL } from './ai.js';
+import { initChat } from './chat.js';
 import {
   buildKitchenFile, readKitchenFile, mergeIntoMine, replaceMine, saveFriend, toCsv, toText, NotAKitchenFile,
 } from './share.js';
 
 // Must equal VERSION in sw.js and the app-version meta tag in index.html;
 // `python build-upload.py --bump` updates all three, and the build refuses if they differ.
-const APP_VERSION = 'kitchen-v3';
+const APP_VERSION = 'kitchen-v4';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 86_400_000;
@@ -892,6 +893,13 @@ async function start() {
   await loadSettings();
   await loadData();
   render();
+  initChat(() => {
+    const k = viewed();
+    return {
+      apiKey: state.apiKey, model: state.settings.model, title: k.name, items: k.items, mine: k.mine,
+      kitchenKey: state.view, daysUntil,
+    };
+  });
   // Expiry wording ("tomorrow", "today") changes at midnight; refresh when the app comes back.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 }
